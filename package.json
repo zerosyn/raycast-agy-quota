@@ -18,7 +18,7 @@
       "name": "quota-usage",
       "title": "Antigravity Quota",
       "description": "Show Antigravity model quota usage via agy CLI",
-      "interval": "15m",
+      "interval": "30m",
       "preferences": [
         {
           "name": "displayMode",
@@ -75,6 +75,15 @@
           "type": "textfield",
           "required": false,
           "default": ""
+        },
+        {
+          "name": "isolateKeychain",
+          "title": "Isolate Keychain",
+          "label": "Use CLI file-based token storage (AGY_CLI_FORCE_FILE_TOKEN_STORAGE=true)",
+          "description": "Prevent agy CLI from writing to the shared macOS Keychain token used by Antigravity Desktop",
+          "type": "checkbox",
+          "required": false,
+          "default": true
         }
       ]
     }

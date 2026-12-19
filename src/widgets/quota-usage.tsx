@@ -28,6 +28,7 @@ interface QuotaWidgetPreferences {
   windowType?: WindowType;
   agyPath?: string;
   proxyUrl?: string;
+  isolateKeychain?: boolean;
 }
 
 const CACHE_KEY = "agy-quota-widget-v1";
@@ -72,6 +73,7 @@ export default function QuotaUsageWidget() {
     prefs.windowType === "5h" || prefs.windowType === "both"
       ? prefs.windowType
       : "weekly";
+  const isolateKeychain = prefs.isolateKeychain !== false;
 
   const [data, setData] = useState<AgyUsageData | null>(null);
   const [isStale, setIsStale] = useState(false);
@@ -84,6 +86,7 @@ export default function QuotaUsageWidget() {
       const fresh = await fetchAgyUsage({
         agyPath: prefs.agyPath,
         proxyUrl: prefs.proxyUrl,
+        isolateKeychain,
       });
       cache.set(CACHE_KEY, serializeUsageCache(fresh));
       setData(fresh);
@@ -104,7 +107,7 @@ export default function QuotaUsageWidget() {
     } finally {
       setIsLoading(false);
     }
-  }, [prefs.agyPath, prefs.proxyUrl]);
+  }, [prefs.agyPath, prefs.proxyUrl, isolateKeychain]);
 
   useEffect(() => {
     refreshUsage();

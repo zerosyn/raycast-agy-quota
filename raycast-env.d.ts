@@ -22,7 +22,9 @@ declare namespace Preferences {
   /** agy CLI Path - Optional custom path to the agy binary (auto-detected if empty) */
   "agyPath": string,
   /** Proxy URL - Optional proxy URL (e.g. http://127.0.0.1:7890). Auto-detects macOS System Proxy if empty */
-  "proxyUrl": string
+  "proxyUrl": string,
+  /** Isolate Keychain - Prevent agy CLI from writing to the shared macOS Keychain token used by Antigravity Desktop */
+  "isolateKeychain": boolean
 }
   }
 }

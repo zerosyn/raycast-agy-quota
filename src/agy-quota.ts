@@ -45,6 +45,7 @@ export interface FetchAgyUsageOptions {
   agyPath?: string;
   proxyUrl?: string;
   timeoutMs?: number;
+  isolateKeychain?: boolean;
 }
 
 interface RawAgyUsageOutput {
@@ -283,7 +284,9 @@ export function resolveProxyEnv(
   return detected;
 }
 
-function buildAugmentedEnv(customProxyUrl?: string): NodeJS.ProcessEnv {
+export function buildAugmentedEnv(
+  options: { proxyUrl?: string; isolateKeychain?: boolean } = {},
+): NodeJS.ProcessEnv {
   const extraPaths = [
     "/opt/homebrew/bin",
     "/usr/local/bin",
@@ -297,12 +300,18 @@ function buildAugmentedEnv(customProxyUrl?: string): NodeJS.ProcessEnv {
   const merged = Array.from(
     new Set([...extraPaths, ...existing].filter(Boolean)),
   );
-  const proxyEnv = resolveProxyEnv(process.env, customProxyUrl);
-  return {
+  const proxyEnv = resolveProxyEnv(process.env, options.proxyUrl);
+  const env: NodeJS.ProcessEnv = {
     ...process.env,
     ...proxyEnv,
     PATH: merged.join(path.delimiter),
   };
+  if (options.isolateKeychain !== false) {
+    env.AGY_CLI_FORCE_FILE_TOKEN_STORAGE = "true";
+  } else {
+    delete env.AGY_CLI_FORCE_FILE_TOKEN_STORAGE;
+  }
+  return env;
 }
 
 function isValidBucket(raw: unknown): raw is AgyQuotaBucket {
@@ -321,9 +330,15 @@ function isValidGroup(raw: unknown): raw is AgyQuotaGroup {
   );
 }
 
-function extractCliError(output: string): string | null {
+function extractCliError(
+  output: string,
+  isolateKeychain = true,
+): string | null {
   if (/Authentication required|Please sign in/i.test(output)) {
-    return "Not signed in to agy. Run 'agy' in Terminal to sign in.";
+    if (isolateKeychain) {
+      return "Not signed in to agy file token storage. Run 'AGY_CLI_FORCE_FILE_TOKEN_STORAGE=true agy login' in Terminal (or disable Isolate Keychain in widget preferences).";
+    }
+    return "Not signed in to agy. Run 'agy login' in Terminal to sign in.";
   }
   if (/GEMINI_API_KEY|AI Studio/i.test(output)) {
     return "Quota is unavailable when using GEMINI_API_KEY.";
@@ -334,13 +349,14 @@ function extractCliError(output: string): string | null {
 export function parseAgyUsageOutput(
   stdout: string,
   nowMs = Date.now(),
+  isolateKeychain = true,
 ): AgyUsageData {
   const trimmed = stdout.trim();
   if (!trimmed) {
     throw new Error("agy returned empty output.");
   }
 
-  const cliErr = extractCliError(trimmed);
+  const cliErr = extractCliError(trimmed, isolateKeychain);
   if (cliErr) {
     throw new Error(cliErr);
   }
@@ -373,16 +389,26 @@ export function parseAgyUsageOutput(
   };
 }
 
-export function fetchAgyUsage(
-  options: FetchAgyUsageOptions = {},
-): Promise<AgyUsageData> {
-  const binary = resolveAgyBinary(options.agyPath);
-  const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
+function isUnsupportedUsageSubcommandError(err: unknown): boolean {
+  return (
+    err instanceof Error &&
+    /unknown (?:sub)?command|flags provided but not defined|Usage of antigravity:/i.test(
+      err.message,
+    )
+  );
+}
 
+function runAgyCommand(
+  binary: string,
+  args: string[],
+  env: NodeJS.ProcessEnv,
+  timeoutMs: number,
+  isolateKeychain: boolean,
+): Promise<AgyUsageData> {
   return new Promise((resolve, reject) => {
-    const child = spawn(binary, ["-p", "/usage", "--output-format", "json"], {
+    const child = spawn(binary, args, {
       stdio: ["ignore", "pipe", "pipe"],
-      env: buildAugmentedEnv(options.proxyUrl),
+      env,
     });
 
     let stdout = "";
@@ -452,7 +478,7 @@ export function fetchAgyUsage(
       if (timedOut || settled) return;
 
       const combined = `${stdout}\n${stderr}`.trim();
-      const knownError = extractCliError(combined);
+      const knownError = extractCliError(combined, isolateKeychain);
       if (knownError) {
         finish(new Error(knownError));
         return;
@@ -471,13 +497,46 @@ export function fetchAgyUsage(
       }
 
       try {
-        const data = parseAgyUsageOutput(stdout);
+        const data = parseAgyUsageOutput(stdout, Date.now(), isolateKeychain);
         finish(undefined, data);
       } catch (err) {
         finish(err instanceof Error ? err : new Error(String(err)));
       }
     });
   });
+}
+
+export async function fetchAgyUsage(
+  options: FetchAgyUsageOptions = {},
+): Promise<AgyUsageData> {
+  const binary = resolveAgyBinary(options.agyPath);
+  const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
+  const isolateKeychain = options.isolateKeychain !== false;
+  const env = buildAugmentedEnv({
+    proxyUrl: options.proxyUrl,
+    isolateKeychain,
+  });
+
+  try {
+    return await runAgyCommand(
+      binary,
+      ["usage", "--json"],
+      env,
+      timeoutMs,
+      isolateKeychain,
+    );
+  } catch (err) {
+    if (isUnsupportedUsageSubcommandError(err)) {
+      return await runAgyCommand(
+        binary,
+        ["-p", "/usage", "--output-format", "json"],
+        env,
+        timeoutMs,
+        isolateKeychain,
+      );
+    }
+    throw err;
+  }
 }
 
 export function formatDuration(ms: number): string {

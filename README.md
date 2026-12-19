@@ -1,6 +1,6 @@
 # Antigravity Quota (Raycast Widget)
 
-Standalone Raycast widget extension that displays Antigravity model quota usage via `agy -p /usage --output-format json`.
+Standalone Raycast widget extension that displays Antigravity model quota usage via `agy usage --json` (falls back to `agy -p /usage --output-format json` on older CLI versions).
 
 ## Setup in Raycast
 
@@ -14,6 +14,7 @@ Standalone Raycast widget extension that displays Antigravity model quota usage 
 - **Quota Window**: `Weekly Limit`, `5-Hour Limit`, or `Both (Weekly & 5-Hour)`
 - **agy CLI Path**: Optional custom path to `agy` (auto-detects `/opt/homebrew/bin/agy`, `/usr/local/bin/agy`, `~/.local/bin/agy`)
 - **Proxy URL**: Optional proxy URL (auto-detects macOS System Proxy when empty)
+- **Isolate Keychain**: Enabled by default (`AGY_CLI_FORCE_FILE_TOKEN_STORAGE=true`) so background refreshes do not touch Antigravity Desktop's shared macOS Keychain credential. Run `AGY_CLI_FORCE_FILE_TOKEN_STORAGE=true agy login` once if you have not authenticated file-based CLI storage yet.
 
 ## Development
 
